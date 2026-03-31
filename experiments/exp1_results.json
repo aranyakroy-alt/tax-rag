@@ -1,0 +1,160 @@
+{
+  "experiment": "exp1_embeddings",
+  "description": "Embedding model comparison — context recall on 10 golden situations",
+  "results": [
+    {
+      "model_id": "minilm",
+      "model_label": "all-MiniLM-L6-v2 (22MB, current)",
+      "macro_recall": 0.21666666666666665,
+      "per_situation": [
+        {
+          "id": "GD_001",
+          "label": "Salaried, old regime, NPS carve-out",
+          "recall": 0.0,
+          "n_correct": 3,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_002",
+          "label": "Freelancer, presumptive 44ADA, digital receipts",
+          "recall": 0.0,
+          "n_correct": 2,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_003",
+          "label": "Salaried, new regime — boundary trap",
+          "recall": 0.0,
+          "n_correct": 4,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_004",
+          "label": "Home loan, self-occupied, old regime",
+          "recall": 0.0,
+          "n_correct": 2,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_005",
+          "label": "HRA Bengaluru metro — 2026 rule update",
+          "recall": 0.0,
+          "n_correct": 1,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_006",
+          "label": "Capital gains — equity vs debt fund treatment",
+          "recall": 0.5,
+          "n_correct": 2,
+          "n_retrieved": 19
+        },
+        {
+          "id": "GD_007",
+          "label": "Senior citizen FD interest — 80TTB vs 80TTA",
+          "recall": 0.0,
+          "n_correct": 2,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_008",
+          "label": "Business owner — audit threshold and depreciation trap",
+          "recall": 0.6666666666666666,
+          "n_correct": 3,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_009",
+          "label": "Business owner without HRA — Section 80GG",
+          "recall": 1.0,
+          "n_correct": 1,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_010",
+          "label": "NRI — 120-day rule and RNOR status",
+          "recall": 0.0,
+          "n_correct": 2,
+          "n_retrieved": 20
+        }
+      ]
+    },
+    {
+      "model_id": "mpnet",
+      "model_label": "all-mpnet-base-v2 (420MB)",
+      "macro_recall": 0.3333333333333333,
+      "per_situation": [
+        {
+          "id": "GD_001",
+          "label": "Salaried, old regime, NPS carve-out",
+          "recall": 0.3333333333333333,
+          "n_correct": 3,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_002",
+          "label": "Freelancer, presumptive 44ADA, digital receipts",
+          "recall": 0.0,
+          "n_correct": 2,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_003",
+          "label": "Salaried, new regime — boundary trap",
+          "recall": 0.0,
+          "n_correct": 4,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_004",
+          "label": "Home loan, self-occupied, old regime",
+          "recall": 0.0,
+          "n_correct": 2,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_005",
+          "label": "HRA Bengaluru metro — 2026 rule update",
+          "recall": 0.0,
+          "n_correct": 1,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_006",
+          "label": "Capital gains — equity vs debt fund treatment",
+          "recall": 0.5,
+          "n_correct": 2,
+          "n_retrieved": 18
+        },
+        {
+          "id": "GD_007",
+          "label": "Senior citizen FD interest — 80TTB vs 80TTA",
+          "recall": 0.0,
+          "n_correct": 2,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_008",
+          "label": "Business owner — audit threshold and depreciation trap",
+          "recall": 1.0,
+          "n_correct": 3,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_009",
+          "label": "Business owner without HRA — Section 80GG",
+          "recall": 1.0,
+          "n_correct": 1,
+          "n_retrieved": 20
+        },
+        {
+          "id": "GD_010",
+          "label": "NRI — 120-day rule and RNOR status",
+          "recall": 0.5,
+          "n_correct": 2,
+          "n_retrieved": 20
+        }
+      ]
+    }
+  ]
+}

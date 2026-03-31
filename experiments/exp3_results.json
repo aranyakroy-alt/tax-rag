@@ -1,0 +1,56 @@
+{
+  "experiment": "exp3_reranker",
+  "description": "Reranker impact on GD_003 — regime consistency and recall",
+  "situation_id": "GD_003",
+  "situation": "I am salaried at ₹15 lakhs. I have PPF and LIC investments of ₹1.5L. My employer offers NPS contribution. I am considering the new tax regime for FY 2025-26.",
+  "correct_sections": [
+    "115BAC",
+    "80CCD2",
+    "16ia",
+    "87A"
+  ],
+  "with_reranker": {
+    "condition": "WITH cross-encoder reranker",
+    "use_reranker": true,
+    "n_candidates": 40,
+    "n_traversed": 50,
+    "n_final": 10,
+    "context_recall": 0.5,
+    "regime_consistency": 1.0,
+    "section_titles": [
+      "3. A",
+      "CHAPTER IX",
+      "4. A",
+      "1. G",
+      "CHAPTER II",
+      "CHAPTER VIII",
+      "5. T",
+      "7. G",
+      "80CCD. D",
+      "7. A"
+    ],
+    "answer_excerpt": "# Tax Analysis: New Tax Regime (Section 115BAC) — Salaried, ₹15 Lakhs, FY 2025-26\n\n---\n\n## Part A — APPLICABLE PROVISIONS\n\n**1. Section 16(ia) — Standard Deduction: ₹75,000**\nChunk 4 (CBDT_CIRCULAR_03_2025) confirms deductions under Section 16(ia) are listed in the salary computation form under the new regime. The standard deduction of ₹75,000 is available to salaried individuals under the new tax regime for FY 2025-26. After this deduction, net taxable salary = ₹15,00,000 − ₹75,000 = **₹14,25,0"
+  },
+  "without_reranker": {
+    "condition": "WITHOUT reranker (RRF top-10 only)",
+    "use_reranker": false,
+    "n_candidates": 40,
+    "n_traversed": 50,
+    "n_final": 10,
+    "context_recall": 0.5,
+    "regime_consistency": 1.0,
+    "section_titles": [
+      "16. D",
+      "80C. D",
+      "80CCA. D",
+      "80CCA. D",
+      "80CCD. D",
+      "80CCD. D",
+      "37. I",
+      "87A. R",
+      "4. A",
+      "CHAPTER VIII"
+    ],
+    "answer_excerpt": "# Tax Analysis: New Tax Regime (Section 115BAC) — Salaried, ₹15 Lakhs, FY 2025-26\n\n---\n\n## Part A — APPLICABLE PROVISIONS\n\n**1. Section 16(ia) — Standard Deduction**\nA deduction of ₹50,000 or the amount of salary, whichever is less, is available to salaried employees under Section 16(ia) (Chunk 1). Note: The context chunk records the statutory figure as \"fifty thousand rupees.\" However, the Finance (No.2) Act, 2024 amended this to ₹75,000 for FY 2025-26 under the new regime — this amended figure"
+  }
+}

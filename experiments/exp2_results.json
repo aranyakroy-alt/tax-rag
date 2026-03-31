@@ -1,0 +1,101 @@
+{
+  "experiment": "exp2_chunking",
+  "description": "Chunking strategy ablation — context recall on GD_001, GD_004, GD_008",
+  "situations": [
+    "GD_001",
+    "GD_004",
+    "GD_008"
+  ],
+  "results": [
+    {
+      "strategy_id": "fixed_512",
+      "strategy_label": "Fixed 512-token naive baseline",
+      "strategy_short": "Fixed-512",
+      "total_chunks": 2551,
+      "token_stats": {
+        "min": 163,
+        "max": 665,
+        "avg": 664,
+        "p95": 665
+      },
+      "macro_recall": 0.3333333333333333,
+      "per_situation": [
+        {
+          "id": "GD_001",
+          "label": "Salaried, old regime, NPS carve-out",
+          "recall": 0.3333333333333333
+        },
+        {
+          "id": "GD_004",
+          "label": "Home loan, self-occupied, old regime",
+          "recall": 0.0
+        },
+        {
+          "id": "GD_008",
+          "label": "Business owner — audit threshold and depreciation trap",
+          "recall": 0.6666666666666666
+        }
+      ]
+    },
+    {
+      "strategy_id": "structure_l1",
+      "strategy_label": "Structure-aware L1 only",
+      "strategy_short": "L1-only",
+      "total_chunks": 4551,
+      "token_stats": {
+        "min": 20,
+        "max": 18990,
+        "avg": 320,
+        "p95": 1231
+      },
+      "macro_recall": 0.4444444444444444,
+      "per_situation": [
+        {
+          "id": "GD_001",
+          "label": "Salaried, old regime, NPS carve-out",
+          "recall": 0.3333333333333333
+        },
+        {
+          "id": "GD_004",
+          "label": "Home loan, self-occupied, old regime",
+          "recall": 0.0
+        },
+        {
+          "id": "GD_008",
+          "label": "Business owner — audit threshold and depreciation trap",
+          "recall": 1.0
+        }
+      ]
+    },
+    {
+      "strategy_id": "full_pipeline",
+      "strategy_label": "Full three-level pipeline (production)",
+      "strategy_short": "Full",
+      "total_chunks": 5527,
+      "token_stats": {
+        "min": 2,
+        "max": 600,
+        "avg": 275,
+        "p95": 599
+      },
+      "macro_recall": 0.4444444444444444,
+      "per_situation": [
+        {
+          "id": "GD_001",
+          "label": "Salaried, old regime, NPS carve-out",
+          "recall": 0.3333333333333333
+        },
+        {
+          "id": "GD_004",
+          "label": "Home loan, self-occupied, old regime",
+          "recall": 0.0
+        },
+        {
+          "id": "GD_008",
+          "label": "Business owner — audit threshold and depreciation trap",
+          "recall": 1.0
+        }
+      ]
+    }
+  ]
+}
