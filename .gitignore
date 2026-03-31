@@ -1,0 +1,9 @@
+venv/
+corpus/raw/
+corpus/index/
+corpus/processed/
+__pycache__/
+*.pyc
+.env
+frontend/node_modules/
+frontend/build/

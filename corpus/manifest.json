@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "last_run": "2026-03-26T12:31:10.090105",
+  "documents": {
+    "IT_ACT_2025": {
+      "id": "IT_ACT_2025",
+      "label": "Income Tax Act 2025 \u2014 No. 30 of 2025 (effective 01.04.2026)",
+      "url": "https://egazette.gov.in/WriteReadData/2025/265620.pdf",
+      "priority": 1,
+      "doc_type": "act",
+      "status": "skipped",
+      "timestamp": "2026-03-26T12:31:09.846759",
+      "path": "/Users/macbook/Documents/Work/POC/RAG/Tax RAG/corpus/raw/IT_ACT_2025.pdf",
+      "size_bytes": 6428678,
+      "sha256": "7acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c",
+      "error": null
+    },
+    "IT_ACT_2024_NO2": {
+      "id": "IT_ACT_2024_NO2",
+      "label": "Finance (No. 2) Act 2024 \u2014 No. 15 of 2024",
+      "url": "https://egazette.gov.in/WriteReadData/2024/256436.pdf",
+      "priority": 1,
+      "doc_type": "finance_act",
+      "status": "skipped",
+      "timestamp": "2026-03-26T12:31:09.944449",
+      "path": "/Users/macbook/Documents/Work/POC/RAG/Tax RAG/corpus/raw/IT_ACT_2024_NO2.pdf",
+      "size_bytes": 2477172,
+      "sha256": "16bf85c2bd66af15ba709816a8fd00501a9092e21ae3c9576537a435825ac73a",
+      "error": null
+    },
+    "CBDT_CIRCULAR_03_2025": {
+      "id": "CBDT_CIRCULAR_03_2025",
+      "label": "CBDT Circular 3/2025 \u2014 TDS on Salaries FY 2024-25",
+      "url": "https://abcaus.in/wp-content/uploads/2025/02/circular-no-03-2025.pdf",
+      "priority": 2,
+      "doc_type": "circular",
+      "status": "skipped",
+      "timestamp": "2026-03-26T12:31:10.054964",
+      "path": "/Users/macbook/Documents/Work/POC/RAG/Tax RAG/corpus/raw/CBDT_CIRCULAR_03_2025.pdf",
+      "size_bytes": 3553775,
+      "sha256": "04c5af2f0fda3eb0ed982a5e4bd9dd5cd9c612c8be5143c164f3e4d66c4d5794",
+      "error": null
+    },
+    "CBDT_CIRCULAR_20_2024": {
+      "id": "CBDT_CIRCULAR_20_2024",
+      "label": "CBDT Circular 20/2024 \u2014 Vivad Se Vishwas 2024 due date extension",
+      "url": "https://abcaus.in/wp-content/uploads/2024/12/cbdt-circular-20-2024.pdf",
+      "priority": 2,
+      "doc_type": "circular",
+      "status": "skipped",
+      "timestamp": "2026-03-26T12:31:10.080866",
+      "path": "/Users/macbook/Documents/Work/POC/RAG/Tax RAG/corpus/raw/CBDT_CIRCULAR_20_2024.pdf",
+      "size_bytes": 170487,
+      "sha256": "2686adf122e1c9b9dd0f8a3b1883934914843f71d9adc7c357eac75814c9b2c0",
+      "error": null
+    },
+    "IT_RULES_1962": {
+      "id": "IT_RULES_1962",
+      "label": "Income Tax Rules 1962 \u2014 notified 2026 edition",
+      "url": "https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf",
+      "priority": 2,
+      "doc_type": "rules",
+      "status": "skipped",
+      "timestamp": "2026-03-26T12:31:09.961744",
+      "path": "/Users/macbook/Documents/Work/POC/RAG/Tax RAG/corpus/raw/IT_RULES_1962.pdf",
+      "size_bytes": 10111559,
+      "sha256": "f565e0f5ff3bf8f717daeb507f5e8569e720abc3309e6719f6f085889c9b802f",
+      "error": null
+    },
+    "IT_ACT_1961": {
+      "id": "IT_ACT_1961",
+      "label": "Income Tax Act 1961 \u2014 consolidated text (governs FY 2025-26)",
+      "url": "https://www.indiacode.nic.in/bitstream/123456789/2435/1/a1961-43.pdf",
+      "priority": 1,
+      "doc_type": "act",
+      "status": "skipped",
+      "timestamp": "2026-03-26T12:31:09.893909",
+      "path": "/Users/macbook/Documents/Work/POC/RAG/Tax RAG/corpus/raw/IT_ACT_1961.pdf",
+      "size_bytes": 6232336,
+      "sha256": "428b1b3cf2c3c09f22014d488f60eb0aebe209fffbf63ae6430d4a6644bd55eb",
+      "error": null
+    },
+    "CBDT_CIRCULAR_02_2024": {
+      "id": "CBDT_CIRCULAR_02_2024",
+      "label": "CBDT Circular 2/2024 \u2014 Section 119 order",
+      "url": "https://www.incometax.gov.in/iec/foportal/sites/default/files/2024-03/circular-no-2-2024.pdf",
+      "priority": 3,
+      "doc_type": "circular",
+      "status": "skipped",
+      "timestamp": "2026-03-26T12:31:10.088473",
+      "path": "/Users/macbook/Documents/Work/POC/RAG/Tax RAG/corpus/raw/CBDT_CIRCULAR_02_2024.pdf",
+      "size_bytes": 192716,
+      "sha256": "efc82c78e8f4e48d57c03093508f241f7b32c44a1863f53818914122e0ac21f7",
+      "error": null
+    }
+  }
+}
