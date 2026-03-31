@@ -9,3 +9,6 @@ frontend/node_modules/
 frontend/build/
 .DS_Store
 chroma_store/
+experiments/_tmp_exp1_chroma/
+experiments/_tmp_exp2_chroma/
+experiments/_tmp_exp3_chroma/
