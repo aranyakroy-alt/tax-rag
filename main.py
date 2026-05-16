@@ -368,7 +368,9 @@ def run_pipeline_stream(situation_text: str, session: dict):
     yield {"type": "running", "step": "reranking",
            "label": "Re-ranking chunks by legal relevance…"}
     top_n  = int(getattr(_cfg, "MAX_FINAL_CHUNKS", 10))
-    ranked = rerank(effective_situation, traversed, _CHUNKS_STORE, top_n=top_n)
+    # MaxSim: score each chunk against every sub-query, take max score
+    ranked = rerank(effective_situation, traversed, _CHUNKS_STORE,
+                    top_n=top_n, sub_queries=sub_queries)
 
     ranked_ids      = {r["chunk_id"] for r in ranked}
     missing_anchors = [a for a in anchor_candidates if a["chunk_id"] not in ranked_ids]
@@ -403,20 +405,15 @@ def run_pipeline_stream(situation_text: str, session: dict):
         else:
             return f"✗ {s:.2f}"
     def _chunk_preview(r):
-        header = r.get("context_header", "")
-        text   = r.get("text", "")
-        # Show first 80 chars of what the cross-encoder actually saw
-        passage = f"{header} | {text}" if header else text
-        return passage[:80].replace("\n", " ")
-    _top_chunks_detail = " · ".join(
-        f"§{r.get('section_title','?')[:35]} [{_score_label(r)}] \"{_chunk_preview(r)}...\""
-        for r in ranked[:3]
-    )
+        mq = r.get("matched_query", "")
+        title = r.get("section_title", "?")[:35]
+        return f"§{title} [{_score_label(r)}] via \"{mq[:55]}\""
+    _top_chunks_detail = " · ".join(_chunk_preview(r) for r in ranked[:3])
     _n_positive = sum(1 for r in ranked if r.get("score", 0.0) > 0 and not r.get("anchor"))
     _n_anchor   = sum(1 for r in ranked if r.get("anchor"))
     yield {"type": "step", "step": "reranking",
            "label": "Re-ranking chunks by legal relevance…",
-           "detail": f"{len(ranked)} chunks → {_n_positive} positive score, {_n_anchor} anchor | cross-encoder: (query, context_header + text)\n{_top_chunks_detail}"}
+           "detail": f"MaxSim: {len(sub_queries)} sub-queries × {len(traversed)} chunks → top {len(ranked)} | {_n_positive} positive, {_n_anchor} anchor\n{_top_chunks_detail}"}
     yield {"type": "running", "step": "synthesising",
            "label": "Synthesising answer from statutes (Claude Sonnet)…"}
 
@@ -595,7 +592,8 @@ def run_pipeline(situation_text: str, session: dict) -> dict:
     # 8. Rerank, then post-reranking anchor displacement
     # ------------------------------------------------------------------
     top_n  = int(getattr(_cfg, "MAX_FINAL_CHUNKS", 10))
-    ranked = rerank(effective_situation, traversed, _CHUNKS_STORE, top_n=top_n)
+    ranked = rerank(effective_situation, traversed, _CHUNKS_STORE,
+                    top_n=top_n, sub_queries=sub_queries)
 
     ranked_ids = {r["chunk_id"] for r in ranked}
     missing_anchors = [
