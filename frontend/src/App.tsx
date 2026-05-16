@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import "./App.css";
-import { createSession, sendMessage } from "./api";
-import { ChatMessage } from "./types";
+import { createSession, streamMessage } from "./api";
+import { ChatMessage, PipelineStep } from "./types";
 import ChatWindow from "./components/ChatWindow";
+import AgentSteps from "./components/AgentSteps";
 
 const SESSION_KEY = "tax_rag_session_id";
 
@@ -12,12 +13,31 @@ function App() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [steps, setSteps] = useState<PipelineStep[]>([]);
+  const stepsRef = useRef<PipelineStep[]>([]);   // always holds latest steps for closures
+  const [lastTrace, setLastTrace] = useState<PipelineStep[]>([]);
+  const [traceOpen, setTraceOpen] = useState(false);
 
-  // Restore or create session on mount
+  // Restore or create session on mount — validate stored session is still alive
   useEffect(() => {
     const stored = localStorage.getItem(SESSION_KEY);
     if (stored) {
-      setSessionId(stored);
+      // Ping the history endpoint; a 404 means the server was restarted
+      fetch(`http://localhost:8000/session/${stored}/history`)
+        .then((res) => {
+          if (res.ok) {
+            setSessionId(stored);
+          } else {
+            throw new Error("stale");
+          }
+        })
+        .catch(() => {
+          localStorage.removeItem(SESSION_KEY);
+          createSession().then((sid) => {
+            localStorage.setItem(SESSION_KEY, sid);
+            setSessionId(sid);
+          });
+        });
     } else {
       createSession().then((sid) => {
         localStorage.setItem(SESSION_KEY, sid);
@@ -49,25 +69,59 @@ function App() {
     setInput("");
     setLoading(true);
     setError(null);
+    setSteps([]);
+    stepsRef.current = [];
+    setLastTrace([]);
+    setTraceOpen(false);
+
+    // Local accumulator — shared by onStep and onResult via closure (no stale ref issues)
+    const acc: PipelineStep[] = [];
 
     try {
-      const result = await sendMessage(sessionId, text);
-      const assistantMsg: ChatMessage = {
-        id: Date.now() + 1,
-        role: "assistant",
-        text:
-          result.type === "clarification"
-            ? result.question
-            : result.reasoning,
-        result,
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
+      const returnedSid = await streamMessage(
+        sessionId,
+        text,
+        // onStep — accumulate into local array AND update display
+        (step) => {
+          const idx = acc.findIndex((s) => s.step === step.step);
+          if (idx >= 0) acc[idx] = step;
+          else acc.push(step);
+          setSteps([...acc]);
+        },
+        // onResult — save accumulated trace, then clear live display
+        (result) => {
+          setLastTrace([...acc]);   // acc is in this closure — always correct
+          setTraceOpen(false);
+          setSteps([]);
+          setLoading(false);
+          const assistantMsg: ChatMessage = {
+            id: Date.now() + 1,
+            role: "assistant",
+            text:
+              result.type === "clarification"
+                ? result.question
+                : result.reasoning,
+            result,
+          };
+          setMessages((prev) => [...prev, assistantMsg]);
+        },
+        // onError
+        (msg) => {
+          setError(msg);
+          setSteps([]);
+          setLoading(false);
+        }
+      );
+      // If the stream auto-created a new session (server restart), update state
+      if (returnedSid && returnedSid !== sessionId) {
+        setSessionId(returnedSid);
+      }
     } catch (e: any) {
       setError(
-        e?.response?.data?.detail ||
+        e?.message ||
           "Network error — is the API server running on port 8000?"
       );
-    } finally {
+      setSteps([]);
       setLoading(false);
     }
   }, [input, sessionId, loading]);
@@ -97,6 +151,20 @@ function App() {
 
       {/* Chat thread */}
       <ChatWindow messages={messages} loading={loading} />
+
+      {/* Live trace — visible while streaming, sits above input */}
+      {steps.length > 0 && <AgentSteps steps={steps} />}
+
+      {/* Completed trace toggle — always visible above input after answer */}
+      {steps.length === 0 && lastTrace.length > 0 && (
+        <div className="trace-summary">
+          <button className="trace-toggle" onClick={() => setTraceOpen((o) => !o)}>
+            {traceOpen ? "▼ Hide agent trace" : "▶ Show agent trace"}&nbsp;
+            <span className="trace-badge">{lastTrace.length} steps</span>
+          </button>
+          {traceOpen && <AgentSteps steps={lastTrace} />}
+        </div>
+      )}
 
       {/* Error bar */}
       {error && (

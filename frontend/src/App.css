@@ -154,3 +154,113 @@ body {
 .md-prose code           { background: #f3f4f6; padding: 1px 4px; border-radius: 3px; font-size: 11px; font-family: monospace; }
 .md-prose pre            { background: #f3f4f6; padding: 10px; border-radius: 6px; overflow-x: auto; margin: 8px 0; }
 .md-prose pre code       { background: none; padding: 0; }
+
+/* ── AgentSteps trace panel ─────────────────────────────────────────────── */
+.trace-summary {
+  margin: 0 16px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.trace-toggle {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+  padding: 8px 14px;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trace-toggle:hover {
+  background: #f1f5f9;
+  color: #1d4ed8;
+}
+
+.trace-badge {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.agent-steps {
+  margin: 0 16px 8px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 12px;
+  animation: fadeIn 0.2s ease;
+}
+
+.agent-steps-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+
+.agent-step {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 0;
+  color: #64748b;
+  transition: color 0.2s;
+}
+
+.agent-step > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-step--running {
+  color: #1d4ed8;
+  font-weight: 500;
+}
+
+.agent-step--done {
+  color: #15803d;
+}
+
+.agent-step-icon {
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.agent-step-detail {
+  margin-top: 3px;
+  margin-left: 22px;
+  font-size: 0.72rem;
+  color: #888;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.agent-step--running .agent-step-icon {
+  animation: spin 1s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

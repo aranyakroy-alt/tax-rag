@@ -236,6 +236,229 @@ def _confidence(ranked_chunks: List[dict]) -> str:
 # Main entry point
 # ---------------------------------------------------------------------------
 
+def run_pipeline_stream(situation_text: str, session: dict):
+    """
+    Generator version of run_pipeline.
+
+    Yields dicts of two shapes:
+      {"type": "step",   "step": str, "label": str}   — progress event
+      {"type": "result", "result": dict}               — final pipeline result
+
+    Designed to be driven from an SSE endpoint running in a background thread.
+    """
+    _ensure_loaded()
+
+    # --- 1. Entity extraction -----------------------------------------------
+    yield {"type": "running", "step": "understanding",
+           "label": "Extracting entities from your situation…"}
+
+    if situation_text and situation_text.strip():
+        session["situation_text"] = situation_text.strip()
+    effective_situation = session.get("situation_text", situation_text)
+
+    fresh_map  = extract_entities(effective_situation)
+    entity_map = _merge_entity_map(session.get("entity_map", {}), fresh_map)
+
+    _NRI_SIGNALS = re.compile(
+        r'\b(nri|non.?resident|abroad|foreign\s+income|dubai|singapore|'
+        r'us\s+citizen|uk\s+resident|days\s+in\s+india|rnor|'
+        r'section\s+6\s*\(1[Aa]\)|120.?day|182.?day)\b',
+        re.IGNORECASE,
+    )
+    if entity_map.get("residential_status") is None:
+        if not _NRI_SIGNALS.search(effective_situation):
+            entity_map["residential_status"] = "resident"
+
+    _GOVT_SIGNALS = re.compile(
+        r'\b(government|govt|psu|public\s+sector|central\s+government|'
+        r'state\s+government|defence|army|navy|air\s+force|ias|ips|ifs|'
+        r'nps\s+by\s+employer|employer.*nps|employer\s+contribut|'
+        r'gratuity|leave\s+encashment)\b',
+        re.IGNORECASE,
+    )
+    if (entity_map.get("employer_type") is None
+            and entity_map.get("income_type") == "salaried"
+            and not _GOVT_SIGNALS.search(effective_situation)):
+        entity_map["employer_type"] = "private"
+
+    session["entity_map"] = entity_map
+
+    # --- 2. Clarity agent ---------------------------------------------------
+    yield {"type": "step", "step": "understanding",
+           "label": "Extracting entities from your situation…",
+           "detail": "Entities: " + ", ".join(
+               f"{k}={v}" for k, v in entity_map.items() if v is not None
+           )}
+    yield {"type": "running", "step": "clarity_check",
+           "label": "Checking if any details are missing…"}
+
+    turn_count = session.get("turn_count", 0)
+    asked_dims = [h["dimension"] for h in session.get("clarification_history", [])
+                  if h.get("dimension")]
+    max_turns  = int(getattr(_cfg, "MAX_CLARIFICATION_TURNS", 3))
+
+    action = get_next_action(entity_map, effective_situation, turn_count, asked_dims)
+
+    if action["action"] == "clarify" and turn_count < max_turns:
+        dim      = action["dimension"]
+        question = action["question"]
+        session["turn_count"] = turn_count + 1
+        session["clarification_history"].append({
+            "dimension": dim,
+            "question":  question,
+            "turn":      session["turn_count"],
+        })
+        yield {"type": "result",
+               "result": {"type": "clarification", "question": question}}
+        return
+
+    # --- 3. Decompose -------------------------------------------------------
+    yield {"type": "step", "step": "clarity_check",
+           "label": "Checking if any details are missing…",
+           "detail": f"Action: {action['action']}" + (
+               f" — dimension: {action.get('dimension','')}" if action.get("dimension") else ""
+           )}
+    yield {"type": "running", "step": "decomposing",
+           "label": "Breaking your question into sub-queries…"}
+    sub_queries = decompose(effective_situation, entity_map)
+    _sq_preview = "; ".join(
+        sq.get("query", sq.get("aspect", "?"))[:70] for sq in sub_queries[:4]
+    )
+
+    # --- 4. Hybrid retrieval ------------------------------------------------
+    yield {"type": "step", "step": "decomposing",
+           "label": "Breaking your question into sub-queries…",
+           "detail": f"{len(sub_queries)} sub-quer{'y' if len(sub_queries)==1 else 'ies'}: {_sq_preview}"}
+    yield {"type": "running", "step": "retrieving",
+           "label": "Searching 5,527 tax law chunks…"}
+    candidates = multi_query_search(sub_queries)
+    if not candidates:
+        yield {"type": "result", "result": {
+            "type":                "answer",
+            "applicable_sections": [],
+            "reasoning":           "No relevant provisions found in the corpus.",
+            "citations":           [],
+            "regime":              entity_map.get("tax_regime", "unknown"),
+            "confidence":          "partial",
+        }}
+        return
+
+    regime_val = entity_map.get("tax_regime", "")
+    anchor_candidates  = [c for c in candidates
+                          if c.get("anchor") and _anchor_allowed(c.get("section_hint", ""), regime_val)]
+    regular_candidates = [c for c in candidates if not c.get("anchor")]
+
+    # --- 5. Citation graph traversal ----------------------------------------
+    yield {"type": "step", "step": "retrieving",
+           "label": "Searching 5,527 tax law chunks…",
+           "detail": f"{len(candidates)} candidate chunk{'s' if len(candidates)!=1 else ''} retrieved ({len(anchor_candidates)} anchor, {len(regular_candidates)} regular)"}
+    yield {"type": "running", "step": "traversing",
+           "label": "Expanding citation graph…"}
+    seed_ids  = [c["chunk_id"] for c in regular_candidates]
+    traversed = traverse_citations(
+        seed_ids, _CITATION_GRAPH,
+        max_depth=2, max_additional_chunks=10,
+    )
+
+    # --- 6. Rerank ----------------------------------------------------------
+    _new_nodes = len(traversed) - len(seed_ids)
+    yield {"type": "step", "step": "traversing",
+           "label": "Expanding citation graph…",
+           "detail": f"{len(traversed)} total chunks (seed: {len(seed_ids)}, +{max(0,_new_nodes)} via citation graph)"}
+    yield {"type": "running", "step": "reranking",
+           "label": "Re-ranking chunks by legal relevance…"}
+    top_n  = int(getattr(_cfg, "MAX_FINAL_CHUNKS", 10))
+    ranked = rerank(effective_situation, traversed, _CHUNKS_STORE, top_n=top_n)
+
+    ranked_ids      = {r["chunk_id"] for r in ranked}
+    missing_anchors = [a for a in anchor_candidates if a["chunk_id"] not in ranked_ids]
+    if missing_anchors:
+        n_inject = min(len(missing_anchors), len(ranked))
+        ranked   = ranked[: len(ranked) - n_inject]
+        for a in missing_anchors[:n_inject]:
+            ranked.append({
+                "chunk_id":       a["chunk_id"],
+                "score":          0.0,
+                "anchor":         True,
+                "section_title":  a.get("section_title", ""),
+                "doc_type":       a.get("doc_type", ""),
+                "doc_id":         a.get("doc_id", ""),
+                "text":           a.get("text", ""),
+                "context_header": a.get("context_header", ""),
+                "page_start":     a.get("page_start"),
+                "page_end":       a.get("page_end"),
+            })
+
+    # --- 7. Synthesis -------------------------------------------------------
+    has_intangible = any(sq.get("type") == "intangible" for sq in sub_queries)
+    def _score_label(r):
+        s = r.get("score", 0.0)
+        anchor = r.get("anchor", False)
+        if anchor:
+            return "anchor"
+        elif s > 0.5:
+            return f"✓ {s:.2f}"
+        elif s > 0.0:
+            return f"~ {s:.2f}"
+        else:
+            return f"✗ {s:.2f}"
+    def _chunk_preview(r):
+        header = r.get("context_header", "")
+        text   = r.get("text", "")
+        # Show first 80 chars of what the cross-encoder actually saw
+        passage = f"{header} | {text}" if header else text
+        return passage[:80].replace("\n", " ")
+    _top_chunks_detail = " · ".join(
+        f"§{r.get('section_title','?')[:35]} [{_score_label(r)}] \"{_chunk_preview(r)}...\""
+        for r in ranked[:3]
+    )
+    _n_positive = sum(1 for r in ranked if r.get("score", 0.0) > 0 and not r.get("anchor"))
+    _n_anchor   = sum(1 for r in ranked if r.get("anchor"))
+    yield {"type": "step", "step": "reranking",
+           "label": "Re-ranking chunks by legal relevance…",
+           "detail": f"{len(ranked)} chunks → {_n_positive} positive score, {_n_anchor} anchor | cross-encoder: (query, context_header + text)\n{_top_chunks_detail}"}
+    yield {"type": "running", "step": "synthesising",
+           "label": "Synthesising answer from statutes (Claude Sonnet)…"}
+
+    if has_intangible:
+        result_raw  = reason(effective_situation, entity_map, ranked,
+                             _CHUNKS_STORE, sub_queries)
+        answer_text = (result_raw.get("reasoning", "") + " " +
+                       result_raw.get("conclusion", "")).strip()
+        citations   = result_raw.get("citations", [])
+    else:
+        result_raw  = synthesise(effective_situation, entity_map, ranked,
+                                 _CHUNKS_STORE, sub_queries)
+        answer_text = result_raw.get("answer", "")
+        citations   = result_raw.get("citations", [])
+
+    # --- 8. Post-process & return -------------------------------------------
+    applicable_sections = _extract_applicable_sections(answer_text)
+    _OLD_ONLY_NORM = {s.upper() for s in _OLD_ONLY}
+    if regime_val == "new":
+        applicable_sections = [s for s in applicable_sections
+                                if s["section"].upper() not in _OLD_ONLY_NORM]
+    elif regime_val == "old":
+        _new_prohibited = {s.upper() for s in _NEW_ONLY}
+        applicable_sections = [s for s in applicable_sections
+                                if s["section"].upper() not in _new_prohibited]
+
+    confidence = _confidence(ranked)
+    session["turn_count"] = session.get("turn_count", 0) + 1
+
+    yield {"type": "step", "step": "synthesising",
+           "label": "Synthesising answer from statutes (Claude Sonnet)…",
+           "detail": f"Mode: {'reason (intangible)' if has_intangible else 'synthesise'} · {len(citations)} citation(s) · confidence: {confidence}"}
+    yield {"type": "result", "result": {
+        "type":                "answer",
+        "applicable_sections": applicable_sections,
+        "reasoning":           answer_text,
+        "citations":           citations,
+        "regime":              entity_map.get("tax_regime", "unknown"),
+        "confidence":          confidence,
+    }}
+
+
 def run_pipeline(situation_text: str, session: dict) -> dict:
     """
     Run one turn of the pipeline.

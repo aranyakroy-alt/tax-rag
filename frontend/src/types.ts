@@ -48,3 +48,23 @@ export interface ChatMessage {
   text: string;             // user input or clarification question
   result?: PipelineResult;  // full pipeline result (only for assistant messages)
 }
+
+// ── Streaming / traceability ────────────────────────────────────────────────
+
+export type StepId =
+  | "understanding"
+  | "clarity_check"
+  | "decomposing"
+  | "retrieving"
+  | "traversing"
+  | "reranking"
+  | "synthesising";
+
+export type StepStatus = "pending" | "running" | "done";
+
+export interface PipelineStep {
+  step: StepId;
+  label: string;
+  status: StepStatus;
+  detail?: string;
+}
