@@ -66,6 +66,7 @@ def rerank(
     candidate_chunk_ids: List[str],
     chunks_store: Dict,
     top_n: Optional[int] = None,
+    sub_queries=None,   # accepted but unused on this branch (MaxSim is on exp/maxsim-reranker)
 ) -> List[dict]:
     """
     Cross-encoder reranking of candidate chunks.

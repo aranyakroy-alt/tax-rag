@@ -20,7 +20,7 @@ CORPUS_INDEX_DIR     = ROOT_DIR / "corpus" / "index"
 MANIFEST_PATH        = ROOT_DIR / "corpus" / "manifest.json"
 
 CHROMA_PERSIST_DIR   = Path(os.getenv("CHROMA_PERSIST_DIR",
-                            str(CORPUS_INDEX_DIR / "chroma")))
+                            str(CORPUS_INDEX_DIR / "chroma_bge_large")))
 BM25_INDEX_PATH      = Path(os.getenv("BM25_INDEX_PATH",
                             str(CORPUS_INDEX_DIR / "bm25_index.pkl")))
 BM25_CHUNK_IDS_PATH  = CORPUS_INDEX_DIR / "bm25_chunk_ids.json"
@@ -33,7 +33,7 @@ INDEX_META_PATH      = CORPUS_INDEX_DIR / "index_meta.json"
 ANTHROPIC_API_KEY  = os.getenv("ANTHROPIC_API_KEY", "")
 SYNTHESIS_MODEL    = os.getenv("SYNTHESIS_MODEL", "claude-sonnet-4-6")
 FAST_MODEL         = os.getenv("FAST_MODEL", "claude-haiku-4-5-20251001")
-EMBEDDING_MODEL    = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
+EMBEDDING_MODEL    = os.getenv("EMBEDDING_MODEL", "BAAI/bge-large-en-v1.5")
 RERANKER_MODEL     = os.getenv("RERANKER_MODEL",
                                "cross-encoder/ms-marco-MiniLM-L-6-v2")
 
