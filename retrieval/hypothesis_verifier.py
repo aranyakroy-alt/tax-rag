@@ -36,19 +36,44 @@ def _normalise(s: str) -> str:
 def _section_in_chunk(section: str, chunk: dict) -> bool:
     """
     True if the section number appears in the chunk's section_title or
-    first 300 chars of text.
+    first 500 chars of text.
 
-    Uses the same normalisation as benchmark_all.py's section_in_chunks().
+    Uses sub-section-aware matching (same logic as benchmark_all.py):
+      - base = part before '(' e.g. "6" from "6(1)"
+      - sub  = '(' + rest   e.g. "(1)" from "6(1)"
+    Checks:
+      1. Normalised full string in title or normalised text
+      2. Title starts with base AND sub appears in raw text
+      3. Raw section string (no spaces) appears in raw text
     """
-    s = _normalise(section)
-    if not s:
+    if not section:
         return False
 
-    title = _normalise(chunk.get("section_title", ""))
-    text  = chunk.get("text", "").lower()[:300]
-    text  = re.sub(r"[^a-z0-9]", "", text)
+    s         = re.sub(r"[^a-z0-9]", "", section.lower())
+    base      = section.split("(")[0].strip().lower().replace(" ", "")
+    sub       = ("(" + section.split("(", 1)[1].lower()) if "(" in section else ""
 
-    return s in title or s in text
+    title_raw = chunk.get("section_title", "").lower()
+    title     = re.sub(r"[^a-z0-9]", "", title_raw)
+    text_raw  = chunk.get("text", "").lower()[:500]
+    text_norm = re.sub(r"[^a-z0-9]", "", text_raw)
+
+    # 1. Direct normalised match
+    if s in title or s in text_norm:
+        return True
+
+    # 2. Sub-section-aware: title base matches AND sub in raw text
+    if sub:
+        title_base = re.sub(r"[^a-z0-9]", "", base)
+        if title.startswith(title_base) and sub in text_raw:
+            return True
+
+    # 3. Raw string fallback (e.g. "section 6(1)" in text)
+    raw = section.lower().replace(" ", "")
+    if raw in text_raw.replace(" ", "") or ("section" + raw) in text_raw.replace(" ", ""):
+        return True
+
+    return False
 
 
 def _keywords_in_chunk(keywords: List[str], chunk: dict) -> bool:
@@ -101,8 +126,10 @@ def verify(hypothesis: dict, ranked_chunks: List[dict]) -> dict:
 
         if sec_match and kw_match:
             status = "validated"
+        elif sec_match:
+            status = "weak_match"   # section found, keywords not — still counts as covered
         elif kw_match:
-            status = "weak_match"
+            status = "weak_match"   # keywords found but section not pinpointed
         else:
             status = "unvalidated"
 

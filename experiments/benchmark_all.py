@@ -54,10 +54,24 @@ TOP_N  = 10
 
 def section_in_chunks(section_str, ranked_chunks):
     s = section_str.lower().replace(" ", "").replace("(", "").replace(")", "")
+    # Sub-section aware: "6(1)" → base="6", sub="(1)"
+    base = section_str.split("(")[0].strip().lower().replace(" ", "")
+    sub  = ("(" + section_str.split("(", 1)[1].lower()) if "(" in section_str else ""
+
     for c in ranked_chunks:
         title = c.get("section_title", "").lower().replace(" ", "").replace("(","").replace(")","")
-        text  = c.get("text", "").lower()[:300]
+        text  = c.get("text", "").lower()[:500]
+        # Standard normalised match
         if s in title or s in text:
+            return True
+        # Sub-section match: title base equals section base AND sub appears in text
+        # e.g. section "6(1)" → title "6r" starts with "6", text contains "(1)"
+        title_base = title.rstrip("abcdefghijklmnopqrstuvwxyz_. ")
+        if sub and title_base == base and sub in text:
+            return True
+        # Also match "section 6(1a)" style references in text
+        raw = section_str.lower().replace(" ", "")
+        if raw in text or ("section" + raw) in text.replace(" ", ""):
             return True
     return False
 

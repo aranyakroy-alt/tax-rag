@@ -118,7 +118,26 @@ def rerank(
     if not valid_ids:
         return []
 
-    # ── MaxSim scoring ────────────────────────────────────────────────────────
+    # ── Structural header penalty ─────────────────────────────────────────────
+    # CHAPTER/PART header chunks contain only a chapter heading — no actionable
+    # legal content.  They rank high because their text mentions "CHAPTER VIA
+    # DEDUCTIONS TO BE MADE…" which matches deduction queries semantically.
+    # Apply a fixed penalty so they only appear in top-N if nothing better exists.
+    HEADER_PENALTY = 3.0   # subtracted from raw cross-encoder score (range ≈ -12 to 0)
+    header_ids = set()
+    for cid in valid_ids:
+        chunk = chunks_store.get(cid, {})
+        title = chunk.get("section_title", "")
+        text  = chunk.get("text", "").strip()[:40].upper()
+        if (title.startswith("CHAPTER") or title.startswith("PART ") or
+                title.startswith("SCHEDULE")):
+            # Only penalise if text is also structural (starts with chapter keyword)
+            # or very short — real sections that happen to start with §80A etc. are fine
+            word_count = len(chunk.get("text", "").split())
+            if word_count < 120 or text.startswith("CHAPTER") or text.startswith("PART "):
+                header_ids.add(cid)
+
+
     if sub_queries:
         # Extract query strings from sub-query dicts
         sq_texts = [
@@ -155,9 +174,11 @@ def rerank(
             scored = []
             for cid, score, best_q in zip(valid_ids, final_scores, best_queries):
                 chunk = chunks_store[cid]
+                # Apply structural header penalty
+                adjusted_score = score - HEADER_PENALTY if cid in header_ids else score
                 scored.append({
                     "chunk_id":       cid,
-                    "score":          score,
+                    "score":          adjusted_score,
                     "matched_query":  best_q,   # which sub-query fired
                     "section_title":  chunk.get("section_title", ""),
                     "doc_type":       chunk.get("doc_type", ""),

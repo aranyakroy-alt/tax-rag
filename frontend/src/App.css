@@ -242,13 +242,70 @@ body {
 }
 
 .agent-step-detail {
-  margin-top: 3px;
+  margin-top: 4px;
   margin-left: 22px;
   font-size: 0.72rem;
   color: #888;
   line-height: 1.4;
   word-break: break-word;
 }
+
+.trace-preview {
+  color: #aaa;
+  font-style: italic;
+}
+
+.trace-expand-btn {
+  background: none;
+  border: none;
+  color: #6a9fd8;
+  cursor: pointer;
+  font-size: 0.70rem;
+  padding: 0 4px;
+  text-decoration: underline dotted;
+}
+.trace-expand-btn:hover { color: #88c0f0; }
+
+.trace-detail-pre {
+  margin: 6px 0 0 0;
+  padding: 8px 10px;
+  background: #1a1d23;
+  border: 1px solid #2e3340;
+  border-radius: 6px;
+  font-family: "JetBrains Mono", "Fira Code", "Menlo", monospace;
+  font-size: 0.68rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.trace-detail-line { display: block; }
+
+/* Tags */
+.trace-tag { font-weight: 700; border-radius: 3px; padding: 0 3px; margin-right: 4px; }
+.trace-tag--dec { background: #1e3a5f; color: #6ab0f5; }
+.trace-tag--hyp { background: #3a2a5f; color: #c4a0ff; }
+
+/* Encoder colours */
+.trace-encoder { font-weight: 700; margin-right: 4px; }
+.trace-encoder--minilm { color: #56d9a0; }
+.trace-encoder--bge    { color: #f0a050; }
+.trace-encoder--bm25   { color: #d06060; }
+
+/* Misc line types */
+.trace-query-hdr    { color: #dde; font-weight: 600; }
+.trace-sep          { color: #444; }
+.trace-dim          { color: #666; }
+.trace-hyp-text     { color: #c4a0ff; }
+.trace-expected     { color: #88ddff; }
+.trace-rerank-q     { color: #f0a050; }
+.trace-coverage     { color: #56d9a0; font-weight: 600; }
+.trace-rank-row     { color: #ccc; }
+.trace-rank-anchor  { color: #888; font-style: italic; }
+.trace-verified     { color: #56d9a0; }
+.trace-weak         { color: #f0c070; }
+.trace-unvalidated  { color: #e06060; }
+
 
 .agent-step--running .agent-step-icon {
   animation: spin 1s linear infinite;

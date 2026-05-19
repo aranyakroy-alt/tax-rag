@@ -326,14 +326,33 @@ def run_pipeline_stream(situation_text: str, session: dict):
     sub_queries = decompose(effective_situation, entity_map)
     hypothesis  = generate_hypothesis(effective_situation, entity_map)
     all_queries = merge_queries(sub_queries, hypothesis)
-    _sq_preview = "; ".join(
-        sq.get("query", sq.get("aspect", "?"))[:70] for sq in all_queries[:4]
-    )
+
+    # Build rich detail lines for the decomposing step
+    _hyp_text    = hypothesis.get("hypothesis", "")
+    _hyp_conf    = hypothesis.get("confidence", "?")
+    _hyp_secs    = ", ".join(hypothesis.get("expected_sections", []))
+    _dec_lines   = [
+        f"[DEC] hint={sq.get('section_hint','—'):15}  {sq.get('query','')[:65]}"
+        for sq in sub_queries
+    ]
+    _hyp_lines   = [
+        f"[HYP] hint={sq.get('section_hint','—'):15}  {sq.get('query','')[:65]}"
+        for sq in hypothesis.get("retrieval_queries", [])
+    ]
+    _decomp_detail = "\n".join([
+        f"Hypothesis ({_hyp_conf}): {_hyp_text[:150]}{'…' if len(_hyp_text)>150 else ''}",
+        f"Expected sections: {_hyp_secs}",
+        "─── Sub-queries ───",
+        *_dec_lines,
+        "─── Hypothesis queries ───",
+        *_hyp_lines,
+        f"─── Total after merge: {len(all_queries)} queries ───",
+    ])
 
     # --- 4. Hybrid retrieval ------------------------------------------------
     yield {"type": "step", "step": "decomposing",
            "label": "Breaking your question into sub-queries…",
-           "detail": f"{len(all_queries)} sub-quer{'y' if len(all_queries)==1 else 'ies'}: {_sq_preview}"}
+           "detail": _decomp_detail}
     yield {"type": "running", "step": "retrieving",
            "label": "Searching 5,527 tax law chunks…"}
     candidates = multi_query_search(all_queries)
@@ -354,15 +373,41 @@ def run_pipeline_stream(situation_text: str, session: dict):
     regular_candidates = [c for c in candidates if not c.get("anchor")]
 
     # --- 5. Citation graph traversal ----------------------------------------
+    # Build per-query, per-encoder breakdown for the retrieving step detail
+    try:
+        from retrieval.dual_encoder_search import (
+            _dense_ranked_minilm, _dense_ranked_bge, _bm25_ranked, _get_indexes,
+            DENSE_TOP_K as _DTK, SPARSE_TOP_K as _STK,
+        )
+        _, _, _, _, _cm = _get_indexes()
+        def _t(cid): return _cm.get(cid, {}).get("section_title", cid)[:30]
+        _ret_lines = [f"{len(candidates)} candidates returned after RRF merge ({len(anchor_candidates)} anchor, {len(regular_candidates)} regular)", "─── Per-query top-3 (MiniLM | BGE | BM25) ───"]
+        for qi, sq in enumerate([q for q in all_queries if not q.get("anchor")][:6], 1):
+            qtext = sq.get("query", "")
+            hint  = sq.get("section_hint", "—")
+            src   = "[HYP]" if sq.get("_source") == "hypothesis" else "[DEC]"
+            ml    = " · ".join(f"§{_t(c)}" for c in _dense_ranked_minilm(qtext, _DTK)[:3])
+            bg    = " · ".join(f"§{_t(c)}" for c in _dense_ranked_bge(qtext, _DTK)[:3])
+            bm    = " · ".join(f"§{_t(c)}" for c in _bm25_ranked(qtext, _STK)[:3])
+            _ret_lines.append(f"Q{qi:02d} {src} hint={hint}")
+            _ret_lines.append(f"     query: {qtext[:70]}")
+            _ret_lines.append(f"     MiniLM: {ml}")
+            _ret_lines.append(f"     BGE:    {bg}")
+            _ret_lines.append(f"     BM25:   {bm}")
+        _retrieval_detail = "\n".join(_ret_lines)
+    except Exception:
+        _retrieval_detail = f"{len(candidates)} candidate chunks retrieved ({len(anchor_candidates)} anchor, {len(regular_candidates)} regular)"
+
     yield {"type": "step", "step": "retrieving",
            "label": "Searching 5,527 tax law chunks…",
-           "detail": f"{len(candidates)} candidate chunk{'s' if len(candidates)!=1 else ''} retrieved ({len(anchor_candidates)} anchor, {len(regular_candidates)} regular)"}
+           "detail": _retrieval_detail}
     yield {"type": "running", "step": "traversing",
            "label": "Expanding citation graph…"}
     seed_ids  = [c["chunk_id"] for c in regular_candidates]
     traversed = traverse_citations(
         seed_ids, _CITATION_GRAPH,
         max_depth=2, max_additional_chunks=10,
+        chunks_store=_CHUNKS_STORE,
     )
 
     # --- 6. Rerank ----------------------------------------------------------
@@ -403,8 +448,8 @@ def run_pipeline_stream(situation_text: str, session: dict):
         existing_ids = {r["chunk_id"] for r in ranked}
         new_ids = second_pass(get_unvalidated(verification), hypothesis, existing_ids)
         if new_ids:
-            extra = [_CHUNKS_STORE[cid] for cid in new_ids if cid in _CHUNKS_STORE]
-            ranked = rerank(rerank_query, ranked + extra, _CHUNKS_STORE,
+            all_ids = [r["chunk_id"] for r in ranked] + list(new_ids)
+            ranked = rerank(rerank_query, all_ids, _CHUNKS_STORE,
                             top_n=top_n, sub_queries=all_queries)
 
     # --- 8. Synthesis -------------------------------------------------------
@@ -424,12 +469,33 @@ def run_pipeline_stream(situation_text: str, session: dict):
         mq = r.get("matched_query", "")
         title = r.get("section_title", "?")[:35]
         return f"§{title} [{_score_label(r)}] via \"{mq[:55]}\""
-    _top_chunks_detail = " · ".join(_chunk_preview(r) for r in ranked[:3])
     _n_positive = sum(1 for r in ranked if r.get("score", 0.0) > 0 and not r.get("anchor"))
     _n_anchor   = sum(1 for r in ranked if r.get("anchor"))
+    # Build a rich rerank table for the UI
+    _cov_summary = []
+    for sec in hypothesis.get("expected_sections", []):
+        v = verification.get(sec, {})
+        st = v.get("status", "unvalidated")
+        icon = "✓" if st == "validated" else ("~" if st == "weak_match" else "✗")
+        _cov_summary.append(f"{icon} §{sec} ({st})")
+    _rerank_lines = [
+        f"MaxSim: {len(all_queries)} sub-queries × {len(traversed)} chunks → top {len(ranked)}",
+        f"Rerank query: {rerank_query[:120]}{'…' if len(rerank_query)>120 else ''}",
+        "─── Ranked chunks ───",
+    ]
+    for i, r in enumerate(ranked, 1):
+        score_s = "anchor" if r.get("anchor") else f"{r.get('score',0):.3f}"
+        title   = r.get("section_title", "?")[:35]
+        mq      = r.get("matched_query", "—")[:60]
+        _rerank_lines.append(f"[{i:2d}] {score_s:8}  §{title}  ← \"{mq}\"")
+    if _cov_summary:
+        _rerank_lines.append("─── Hypothesis verification ───")
+        _rerank_lines += _cov_summary
+        _rerank_lines.append(f"Coverage: {verification.get('coverage', 0):.2f}")
+    _rerank_detail = "\n".join(_rerank_lines)
     yield {"type": "step", "step": "reranking",
            "label": "Re-ranking chunks by legal relevance…",
-           "detail": f"MaxSim: {len(all_queries)} sub-queries × {len(traversed)} chunks → top {len(ranked)} | {_n_positive} positive, {_n_anchor} anchor\n{_top_chunks_detail}"}
+           "detail": _rerank_detail}
     yield {"type": "running", "step": "synthesising",
            "label": "Synthesising answer from statutes (Claude Sonnet)…"}
 
@@ -609,6 +675,7 @@ def run_pipeline(situation_text: str, session: dict) -> dict:
     traversed = traverse_citations(
         seed_ids, _CITATION_GRAPH,
         max_depth=2, max_additional_chunks=10,
+        chunks_store=_CHUNKS_STORE,
     )
 
     # ------------------------------------------------------------------
@@ -648,8 +715,8 @@ def run_pipeline(situation_text: str, session: dict) -> dict:
         existing_ids = {r["chunk_id"] for r in ranked}
         new_ids = second_pass(get_unvalidated(verification), hypothesis, existing_ids)
         if new_ids:
-            extra = [_CHUNKS_STORE[cid] for cid in new_ids if cid in _CHUNKS_STORE]
-            ranked = rerank(rerank_query, ranked + extra, _CHUNKS_STORE,
+            all_ids = [r["chunk_id"] for r in ranked] + list(new_ids)
+            ranked = rerank(rerank_query, all_ids, _CHUNKS_STORE,
                             top_n=top_n, sub_queries=all_queries)
 
     # ------------------------------------------------------------------
