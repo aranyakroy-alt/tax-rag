@@ -66,6 +66,9 @@ from conversation.entity_extractor import extract_entities
 from conversation.clarity_agent    import get_next_action
 from retrieval.decomposer          import decompose
 from retrieval.dual_encoder_search import dual_multi_query_search as multi_query_search
+from retrieval.hypothesis_generator import generate_hypothesis, merge_queries
+from retrieval.hypothesis_verifier  import verify, any_unvalidated, get_unvalidated
+from retrieval.second_pass_retriever import second_pass
 from retrieval.graph_traverser     import traverse_citations
 from retrieval.reranker            import rerank
 from reasoning.tangible_synth      import synthesise
@@ -321,17 +324,19 @@ def run_pipeline_stream(situation_text: str, session: dict):
     yield {"type": "running", "step": "decomposing",
            "label": "Breaking your question into sub-queries…"}
     sub_queries = decompose(effective_situation, entity_map)
+    hypothesis  = generate_hypothesis(effective_situation, entity_map)
+    all_queries = merge_queries(sub_queries, hypothesis)
     _sq_preview = "; ".join(
-        sq.get("query", sq.get("aspect", "?"))[:70] for sq in sub_queries[:4]
+        sq.get("query", sq.get("aspect", "?"))[:70] for sq in all_queries[:4]
     )
 
     # --- 4. Hybrid retrieval ------------------------------------------------
     yield {"type": "step", "step": "decomposing",
            "label": "Breaking your question into sub-queries…",
-           "detail": f"{len(sub_queries)} sub-quer{'y' if len(sub_queries)==1 else 'ies'}: {_sq_preview}"}
+           "detail": f"{len(all_queries)} sub-quer{'y' if len(all_queries)==1 else 'ies'}: {_sq_preview}"}
     yield {"type": "running", "step": "retrieving",
            "label": "Searching 5,527 tax law chunks…"}
-    candidates = multi_query_search(sub_queries)
+    candidates = multi_query_search(all_queries)
     if not candidates:
         yield {"type": "result", "result": {
             "type":                "answer",
@@ -369,8 +374,9 @@ def run_pipeline_stream(situation_text: str, session: dict):
            "label": "Re-ranking chunks by legal relevance…"}
     top_n  = int(getattr(_cfg, "MAX_FINAL_CHUNKS", 10))
     # MaxSim: score each chunk against every sub-query, take max score
-    ranked = rerank(effective_situation, traversed, _CHUNKS_STORE,
-                    top_n=top_n, sub_queries=sub_queries)
+    rerank_query = f"{hypothesis.get('hypothesis', '')} {effective_situation}".strip()
+    ranked = rerank(rerank_query, traversed, _CHUNKS_STORE,
+                    top_n=top_n, sub_queries=all_queries)
 
     ranked_ids      = {r["chunk_id"] for r in ranked}
     missing_anchors = [a for a in anchor_candidates if a["chunk_id"] not in ranked_ids]
@@ -391,8 +397,18 @@ def run_pipeline_stream(situation_text: str, session: dict):
                 "page_end":       a.get("page_end"),
             })
 
-    # --- 7. Synthesis -------------------------------------------------------
-    has_intangible = any(sq.get("type") == "intangible" for sq in sub_queries)
+    # --- 7. Verify hypothesis + second-pass recovery ------------------------
+    verification = verify(hypothesis, ranked)
+    if any_unvalidated(verification):
+        existing_ids = {r["chunk_id"] for r in ranked}
+        new_ids = second_pass(get_unvalidated(verification), hypothesis, existing_ids)
+        if new_ids:
+            extra = [_CHUNKS_STORE[cid] for cid in new_ids if cid in _CHUNKS_STORE]
+            ranked = rerank(rerank_query, ranked + extra, _CHUNKS_STORE,
+                            top_n=top_n, sub_queries=all_queries)
+
+    # --- 8. Synthesis -------------------------------------------------------
+    has_intangible = any(sq.get("type") == "intangible" for sq in all_queries)
     def _score_label(r):
         s = r.get("score", 0.0)
         anchor = r.get("anchor", False)
@@ -413,13 +429,13 @@ def run_pipeline_stream(situation_text: str, session: dict):
     _n_anchor   = sum(1 for r in ranked if r.get("anchor"))
     yield {"type": "step", "step": "reranking",
            "label": "Re-ranking chunks by legal relevance…",
-           "detail": f"MaxSim: {len(sub_queries)} sub-queries × {len(traversed)} chunks → top {len(ranked)} | {_n_positive} positive, {_n_anchor} anchor\n{_top_chunks_detail}"}
+           "detail": f"MaxSim: {len(all_queries)} sub-queries × {len(traversed)} chunks → top {len(ranked)} | {_n_positive} positive, {_n_anchor} anchor\n{_top_chunks_detail}"}
     yield {"type": "running", "step": "synthesising",
            "label": "Synthesising answer from statutes (Claude Sonnet)…"}
 
     if has_intangible:
         result_raw  = reason(effective_situation, entity_map, ranked,
-                             _CHUNKS_STORE, sub_queries)
+                             _CHUNKS_STORE, all_queries, verification=verification)
         answer_text = (result_raw.get("reasoning", "") + " " +
                        result_raw.get("conclusion", "")).strip()
         citations   = result_raw.get("citations", [])
@@ -453,6 +469,11 @@ def run_pipeline_stream(situation_text: str, session: dict):
         "citations":           citations,
         "regime":              entity_map.get("tax_regime", "unknown"),
         "confidence":          confidence,
+        "hypothesis":          hypothesis.get("hypothesis", ""),
+        "verified_citations":  verification["summary"].get("validated", []),
+        "weak_citations":      verification["summary"].get("weak_match", []),
+        "unverified_citations": verification["summary"].get("unvalidated", []),
+        "coverage":            verification.get("coverage", 1.0),
     }}
 
 
@@ -550,14 +571,16 @@ def run_pipeline(situation_text: str, session: dict) -> dict:
         return {"type": "clarification", "question": question}
 
     # ------------------------------------------------------------------
-    # 4. Decompose into sub-queries
+    # 4. Decompose into sub-queries + generate hypothesis
     # ------------------------------------------------------------------
     sub_queries = decompose(effective_situation, entity_map)
+    hypothesis  = generate_hypothesis(effective_situation, entity_map)
+    all_queries = merge_queries(sub_queries, hypothesis)
 
     # ------------------------------------------------------------------
     # 5. Hybrid retrieval with anchor injection
     # ------------------------------------------------------------------
-    candidates = multi_query_search(sub_queries)
+    candidates = multi_query_search(all_queries)
     if not candidates:
         return {
             "type":                "answer",
@@ -592,8 +615,9 @@ def run_pipeline(situation_text: str, session: dict) -> dict:
     # 8. Rerank, then post-reranking anchor displacement
     # ------------------------------------------------------------------
     top_n  = int(getattr(_cfg, "MAX_FINAL_CHUNKS", 10))
-    ranked = rerank(effective_situation, traversed, _CHUNKS_STORE,
-                    top_n=top_n, sub_queries=sub_queries)
+    rerank_query = f"{hypothesis.get('hypothesis', '')} {effective_situation}".strip()
+    ranked = rerank(rerank_query, traversed, _CHUNKS_STORE,
+                    top_n=top_n, sub_queries=all_queries)
 
     ranked_ids = {r["chunk_id"] for r in ranked}
     missing_anchors = [
@@ -617,19 +641,31 @@ def run_pipeline(situation_text: str, session: dict) -> dict:
             })
 
     # ------------------------------------------------------------------
-    # 9. Synthesis — tangible or reasoning agent
+    # 9. Verify hypothesis + second-pass recovery
     # ------------------------------------------------------------------
-    has_intangible = any(sq.get("type") == "intangible" for sq in sub_queries)
+    verification = verify(hypothesis, ranked)
+    if any_unvalidated(verification):
+        existing_ids = {r["chunk_id"] for r in ranked}
+        new_ids = second_pass(get_unvalidated(verification), hypothesis, existing_ids)
+        if new_ids:
+            extra = [_CHUNKS_STORE[cid] for cid in new_ids if cid in _CHUNKS_STORE]
+            ranked = rerank(rerank_query, ranked + extra, _CHUNKS_STORE,
+                            top_n=top_n, sub_queries=all_queries)
+
+    # ------------------------------------------------------------------
+    # 10. Synthesis — tangible or reasoning agent
+    # ------------------------------------------------------------------
+    has_intangible = any(sq.get("type") == "intangible" for sq in all_queries)
 
     if has_intangible:
         result_raw  = reason(effective_situation, entity_map, ranked,
-                             _CHUNKS_STORE, sub_queries)
+                             _CHUNKS_STORE, all_queries, verification=verification)
         answer_text = (result_raw.get("reasoning", "") + " " +
                        result_raw.get("conclusion", "")).strip()
         citations   = result_raw.get("citations", [])
     else:
         result_raw  = synthesise(effective_situation, entity_map, ranked,
-                                 _CHUNKS_STORE, sub_queries)
+                                 _CHUNKS_STORE, all_queries, verification=verification)
         answer_text = result_raw.get("answer", "")
         citations   = result_raw.get("citations", [])
 
@@ -667,4 +703,9 @@ def run_pipeline(situation_text: str, session: dict) -> dict:
         "citations":           citations,
         "regime":              entity_map.get("tax_regime", "unknown"),
         "confidence":          confidence,
+        "hypothesis":          hypothesis.get("hypothesis", ""),
+        "verified_citations":  verification["summary"].get("validated", []),
+        "weak_citations":      verification["summary"].get("weak_match", []),
+        "unverified_citations": verification["summary"].get("unvalidated", []),
+        "coverage":            verification.get("coverage", 1.0),
     }

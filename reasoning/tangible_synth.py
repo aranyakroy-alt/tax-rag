@@ -183,6 +183,7 @@ def synthesise(
     ranked_chunks: List[dict],
     chunks_store: Dict,
     sub_queries: List[dict],
+    verification: Dict = None,
 ) -> Dict:
     """
     Synthesise a grounded answer from reranked chunk evidence.
@@ -199,6 +200,21 @@ def synthesise(
 
     # Regime constraint sits at position zero of the system prompt.
     system_prompt = _build_system_prompt(regime)
+    if verification:
+        validated   = verification["summary"].get("validated", [])
+        weak        = verification["summary"].get("weak_match", [])
+        unvalidated = verification["summary"].get("unvalidated", [])
+        cov         = verification.get("coverage", 1.0)
+        epistemic_note = (
+            f"\n\nEPISTEMIC VERIFICATION (pre-computed):\n"
+            f"  Validated sections (high confidence): {validated or 'none'}\n"
+            f"  Weak-match sections (use cautiously): {weak or 'none'}\n"
+            f"  Unvalidated sections (flag uncertainty): {unvalidated or 'none'}\n"
+            f"  Coverage score: {cov:.2f}\n"
+            f"When citing sections in the unvalidated list, explicitly note that the "
+            f"statutory text was not retrieved and the user should verify independently."
+        )
+        system_prompt = system_prompt + epistemic_note
 
     user_msg = (
         f"USER SITUATION:\n{situation_text}\n\n"

@@ -173,11 +173,25 @@ def _extract_citations(text: str) -> List[str]:
     return result
 
 
-def _call_sonnet(user_msg: str, regime: str = "") -> str:
+def _call_sonnet(user_msg: str, regime: str = "", verification: dict = None) -> str:
     """Call Sonnet with up to 3 retries on 529 overloaded errors."""
     import anthropic
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
     system_prompt = _build_system_prompt(regime)
+    if verification:
+        validated   = verification["summary"].get("validated", [])
+        weak        = verification["summary"].get("weak_match", [])
+        unvalidated = verification["summary"].get("unvalidated", [])
+        cov         = verification.get("coverage", 1.0)
+        system_prompt += (
+            f"\n\nEPISTEMIC VERIFICATION (pre-computed):\n"
+            f"  Validated sections (high confidence): {validated or 'none'}\n"
+            f"  Weak-match sections (use cautiously): {weak or 'none'}\n"
+            f"  Unvalidated sections (flag uncertainty): {unvalidated or 'none'}\n"
+            f"  Coverage score: {cov:.2f}\n"
+            f"When citing sections in the unvalidated list, explicitly note that the "
+            f"statutory text was not retrieved and the user should verify independently."
+        )
     last_exc = None
     for attempt in range(3):
         try:
@@ -224,6 +238,7 @@ def reason(
     ranked_chunks: List[dict],
     chunks_store: Dict,
     sub_queries: List[dict],
+    verification: Dict = None,
 ) -> Dict:
     """
     Chain-of-thought reasoning for intangible questions.
@@ -282,7 +297,7 @@ def reason(
     )
 
     try:
-        raw = _call_sonnet(user_msg, regime=regime)
+        raw = _call_sonnet(user_msg, regime=regime, verification=verification)
     except Exception as e:
         return _fallback(situation_text, entity_map, ranked_chunks, chunks_store,
                          error=str(e))
