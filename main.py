@@ -65,7 +65,7 @@ from corpus.index_store        import load_chunks
 from conversation.entity_extractor import extract_entities
 from conversation.clarity_agent    import get_next_action
 from retrieval.decomposer          import decompose
-from retrieval.hybrid_search       import multi_query_search
+from retrieval.dual_encoder_search import dual_multi_query_search as multi_query_search
 from retrieval.graph_traverser     import traverse_citations
 from retrieval.reranker            import rerank
 from reasoning.tangible_synth      import synthesise

@@ -59,6 +59,10 @@ async def lifespan(app: FastAPI):  # noqa: F841
         print("[startup] Loading corpus chunks…", flush=True)
         _pipeline._ensure_loaded()
 
+        print("[startup] Warming up dual-encoder indexes…", flush=True)
+        from retrieval.dual_encoder_search import _get_indexes
+        _get_indexes()
+
         print("[startup] Warming up cross-encoder reranker…", flush=True)
         from retrieval.reranker import _get_model
         _get_model()
