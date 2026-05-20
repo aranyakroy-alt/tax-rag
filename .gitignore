@@ -12,3 +12,16 @@ chroma_store/
 experiments/_tmp_exp1_chroma/
 experiments/_tmp_exp2_chroma/
 experiments/_tmp_exp3_chroma/
+
+# ChromaDB databases
+chroma/
+chroma_bge_large/
+**/*.sqlite3
+
+# Markdown docs (design notes, test questions, spec)
+COPILOT_SPEC.md
+HYPOTHESIS_FIRST_DESIGN.md
+HYPOTHESIS_FIRST_DESIGN_v2.md
+TEST_QUESTIONS.md
+SETUP.md
+snapshots/
